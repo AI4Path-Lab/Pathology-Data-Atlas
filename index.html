@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pan-Cancer Histopathology Report Atlas</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --navy: #132D46; --blue: #2563A6; --lblue: #4D86BD;
+    --bg-blue: #EAF2FA; --teal: #167D79;
+    --bg: #F7F9FC; --card: #FFFFFF;
+    --text: #172B3A; --subtext: #64748B; --border: #DCE4EB;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: "Inter", "Source Sans 3", -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
+  }
+  header {
+    background: var(--navy); color: white; padding: 28px 40px;
+  }
+  header h1 { margin: 0 0 6px 0; font-size: 28px; font-weight: 700; }
+  header p { margin: 0; color: #B9C9DA; font-size: 15px; max-width: 760px; }
+  header .meta { margin-top: 14px; font-size: 12px; color: #8FA6BD; }
+  main { max-width: 1400px; margin: 0 auto; padding: 32px 40px 80px; }
+  section { margin-bottom: 44px; }
+  h2 {
+    font-size: 20px; margin: 0 0 4px 0; color: var(--navy);
+    border-bottom: 2px solid var(--bg-blue); padding-bottom: 8px;
+  }
+  .section-note { font-size: 13px; color: var(--subtext); margin: 6px 0 18px 0; }
+  .kpi-grid {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 14px;
+  }
+  .kpi-card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+    padding: 18px 20px;
+  }
+  .kpi-card .label { font-size: 12px; color: var(--subtext); text-transform: uppercase;
+    letter-spacing: 0.04em; }
+  .kpi-card .value { font-size: 30px; font-weight: 700; color: var(--navy); margin-top: 4px; }
+  .kpi-card .sub { font-size: 12px; color: var(--subtext); margin-top: 2px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  @media (max-width: 1000px) { .grid-2 { grid-template-columns: 1fr; } }
+  .card {
+    background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+    padding: 20px;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--border); }
+  th { background: var(--bg-blue); color: var(--navy); font-weight: 600;
+       position: sticky; top: 0; font-size: 12.5px; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tr:hover td { background: #FBFDFF; }
+  .table-scroll { max-height: 620px; overflow: auto; border: 1px solid var(--border);
+    border-radius: 6px; }
+  .heat-cell { text-align: right; }
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px;
+    background: var(--bg-blue); color: var(--blue); font-weight: 600;
+  }
+  .badge.bench { background: #FDEEEA; color: #B1452C; }
+  .limitations {
+    background: #FFFCF2; border: 1px solid #F0E3BC; border-radius: 8px; padding: 18px 22px;
+    font-size: 13.5px; line-height: 1.7;
+  }
+  .limitations li { margin-bottom: 6px; }
+  footer {
+    text-align: center; font-size: 12px; color: var(--subtext); padding: 24px;
+    border-top: 1px solid var(--border);
+  }
+  .search-box { margin-bottom: 10px; }
+  .search-box input {
+    width: 100%; max-width: 320px; padding: 8px 12px; border: 1px solid var(--border);
+    border-radius: 6px; font-size: 13.5px;
+  }
+  canvas { max-height: 480px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Pan-Cancer Histopathology Report Atlas</h1>
+  <p>Institutional and anatomical/cancer-type composition of the WSI-Report Corpus
+     cleaned pathology report collection.</p>
+  <div class="meta" id="meta-line">Loading...</div>
+</header>
+
+<main>
+
+<section id="overview">
+  <h2>Overview</h2>
+  <p class="section-note">Counts are at the report level (one row per cleaned diagnosis text), not the WSI level.</p>
+  <div class="kpi-grid" id="kpi-grid"></div>
+</section>
+
+<section id="datasets">
+  <h2>Data Sources &amp; Institutions</h2>
+  <p class="section-note">Institutional granularity is dataset-level (not individual hospital/submitter), matching what's documented for each source.</p>
+  <div class="table-scroll">
+    <table id="dataset-table">
+      <thead><tr>
+        <th>Dataset</th><th>Institution / Source</th>
+        <th class="num">Reports</th><th class="num">% of total</th><th>Role</th>
+      </tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</section>
+
+<section id="organ-dist">
+  <h2>Anatomical Site Distribution</h2>
+  <p class="section-note">Keyword-based tagging over cleaned diagnosis text (not an ICD-O/WHO ontology mapping) &mdash; see Limitations. A report can match 0 (shown as "Unmapped") or, rarely, more than one site.</p>
+  <canvas id="organ-chart"></canvas>
+</section>
+
+<section id="histology-dist">
+  <h2>Histological Family Distribution</h2>
+  <p class="section-note">Cross-organ histology families (e.g. "squamous cell carcinoma" pooled across skin/lung/cervix/etc.), same keyword-tagging caveat as above.</p>
+  <canvas id="histology-chart"></canvas>
+</section>
+
+<section id="matrix">
+  <h2>Dataset &times; Anatomical Site Matrix</h2>
+  <p class="section-note">Report counts per dataset per anatomical site. Darker = more reports. Search to filter rows.</p>
+  <div class="search-box"><input id="organ-search" placeholder="Search anatomical site, e.g. 'skin'..."></div>
+  <div class="table-scroll">
+    <table id="matrix-table">
+      <thead><tr id="matrix-head"></tr></thead>
+      <tbody id="matrix-body"></tbody>
+    </table>
+  </div>
+</section>
+
+<section id="limitations">
+  <h2>Data &amp; Methodology Notes</h2>
+  <div class="limitations">
+    <ul>
+      <li><b>Anatomical site and histology labels are keyword-tagged from free text</b>, not coded against ICD-O/WHO Classification of Tumours. No ontology codes are fabricated or implied by this page.</li>
+      <li>Site/histology keywords are applied to <code>cleaned_text</code>, falling back to <code>raw_text</code> when cleaned text yields no match (the original cleaning prompt sometimes dropped specimen-header site info; see the <code>wsi_report_corpus_prompt_v2_validated</code> project memory for the fix applied going forward).</li>
+      <li>REG2026/REG2025 anatomical site uses the dataset's own structured <code>organ</code> field (authoritative) where available, not keyword-tagging.</li>
+      <li>TCGA is included in these report counts but is <b>not part of the pretraining corpus</b> &mdash; held out as an independent benchmark per project decision (GenBio-PathFM precedent). REG2025 overlaps ~96.6% with REG2026 by patient and has no independently downloaded WSIs.</li>
+      <li>Counts are at the <b>report</b> level, not WSI level &mdash; a single report can correspond to 1 to several dozen WSIs depending on dataset (see the separate WSI-Report Corpus structure diagram).</li>
+      <li>Overall anatomical-site "Unmapped" rate: <span id="unmapped-rate">-</span> of reports &mdash; tracked explicitly rather than silently dropped.</li>
+      <li>Institution information is at dataset-level granularity only (e.g. "CHTN biobank network (US, NCI)"), not individual contributing hospital/submitter site, consistent with what's documented for each source.</li>
+      <li>This is a single static page generated from <code>vis/extract_organ_histology.py</code> over <code>results/cleaned/shard_*.jsonl</code> &mdash; rerun that script to regenerate <code>atlas_data.json</code> after any re-cleaning or new dataset addition.</li>
+    </ul>
+  </div>
+</section>
+
+</main>
+
+<footer>Pan-Cancer Histopathology Report Atlas &middot; generated from report_process/vis/atlas_data.json</footer>
+
+<script>
+const DATASET_COLORS = {
+  HistAI: "#2563A6", CHTN: "#167D79", REG2026: "#4D86BD", REG2025: "#8CB3DC",
+  COBRA: "#E08E45", TUM_Uteria: "#9B6FB0", HistoGPT_Munich: "#C75B7A", TCGA: "#94A3B8",
+};
+
+async function main() {
+  const res = await fetch('atlas_data.json');
+  const data = await res.json();
+
+  const totalReports = data.n_reports;
+  const datasets = Object.keys(data.dataset_totals).sort((a,b)=>data.dataset_totals[b]-data.dataset_totals[a]);
+  const organs = Object.entries(data.organ_totals).filter(([k])=>k!=='Unmapped').sort((a,b)=>b[1]-a[1]);
+  const histologies = Object.entries(data.histology_totals).filter(([k])=>k!=='Unmapped').sort((a,b)=>b[1]-a[1]);
+  const unmapped = data.organ_totals['Unmapped'] || 0;
+
+  document.getElementById('meta-line').textContent =
+    `${totalReports.toLocaleString()} cleaned reports across ${datasets.length} data sources · generated client-side from atlas_data.json`;
+  document.getElementById('unmapped-rate').textContent =
+    `${(unmapped/totalReports*100).toFixed(1)}% (${unmapped.toLocaleString()}/${totalReports.toLocaleString()})`;
+
+  // KPI cards
+  const kpis = [
+    { label: 'Cleaned Reports', value: totalReports.toLocaleString(), sub: 'report-level rows' },
+    { label: 'Data Sources', value: datasets.length, sub: 'datasets' },
+    { label: 'Institutions', value: new Set(Object.values(data.dataset_institution)).size, sub: 'dataset-level granularity' },
+    { label: 'Anatomical Sites', value: organs.length, sub: 'keyword-tagged, not ontology-coded' },
+    { label: 'Histology Families', value: histologies.length, sub: 'cross-organ groupings' },
+    { label: 'Site Coverage', value: `${(100-unmapped/totalReports*100).toFixed(1)}%`, sub: 'of reports tagged to a site' },
+  ];
+  document.getElementById('kpi-grid').innerHTML = kpis.map(k =>
+    `<div class="kpi-card"><div class="label">${k.label}</div><div class="value">${k.value}</div><div class="sub">${k.sub}</div></div>`
+  ).join('');
+
+  // Dataset table
+  const benchmarkOnly = new Set(['TCGA']);
+  const tbody = document.querySelector('#dataset-table tbody');
+  tbody.innerHTML = datasets.map(ds => {
+    const n = data.dataset_totals[ds];
+    const pct = (n/totalReports*100).toFixed(1);
+    const role = benchmarkOnly.has(ds)
+      ? '<span class="badge bench">Benchmark only</span>'
+      : (ds === 'REG2025' ? '<span class="badge bench">No independent WSI</span>' : '<span class="badge">Training corpus</span>');
+    return `<tr><td><b>${ds}</b></td><td>${data.dataset_institution[ds]||'Unknown'}</td>
+      <td class="num">${n.toLocaleString()}</td><td class="num">${pct}%</td><td>${role}</td></tr>`;
+  }).join('');
+
+  // Organ chart
+  new Chart(document.getElementById('organ-chart'), {
+    type: 'bar',
+    data: {
+      labels: organs.map(o=>o[0]),
+      datasets: [{ label: 'Reports', data: organs.map(o=>o[1]), backgroundColor: '#2563A6' }],
+    },
+    options: {
+      indexAxis: 'y', responsive: true,
+      plugins: { legend: { display: false } },
+      scales: { y: { ticks: { autoSkip: false, font: { size: 11 } } } },
+    },
+  });
+
+  // Histology chart
+  new Chart(document.getElementById('histology-chart'), {
+    type: 'bar',
+    data: {
+      labels: histologies.map(h=>h[0]),
+      datasets: [{ label: 'Reports', data: histologies.map(h=>h[1]), backgroundColor: '#167D79' }],
+    },
+    options: {
+      indexAxis: 'y', responsive: true,
+      plugins: { legend: { display: false } },
+      scales: { y: { ticks: { autoSkip: false, font: { size: 11 } } } },
+    },
+  });
+
+  // Dataset x Organ matrix
+  const maxCell = Math.max(...organs.map(([o]) =>
+    Math.max(...datasets.map(ds => (data.dataset_organ[ds]||{})[o] || 0))));
+  function heatColor(v) {
+    if (!v) return '#FFFFFF';
+    const t = Math.min(v / maxCell, 1);
+    const scale = ['#F1F6FC','#DEEBF7','#C6DBEF','#9ECAE1','#6BAED6','#4292C6','#2171B5','#08519C','#08306B'];
+    const idx = Math.min(Math.floor(t * (scale.length-1)), scale.length-1);
+    return scale[idx];
+  }
+  const head = document.getElementById('matrix-head');
+  head.innerHTML = '<th>Anatomical Site</th>' + datasets.map(ds=>`<th class="num">${ds}</th>`).join('') + '<th class="num">Total</th>';
+
+  function renderMatrix(filter) {
+    const body = document.getElementById('matrix-body');
+    const f = (filter||'').toLowerCase();
+    const rows = organs.filter(([o]) => o.toLowerCase().includes(f));
+    body.innerHTML = rows.map(([o, total]) => {
+      const cells = datasets.map(ds => {
+        const v = (data.dataset_organ[ds]||{})[o] || 0;
+        const bg = heatColor(v);
+        const textColor = v/maxCell > 0.55 ? '#fff' : '#172B3A';
+        return `<td class="num heat-cell" style="background:${bg};color:${textColor}">${v ? v.toLocaleString() : '-'}</td>`;
+      }).join('');
+      return `<tr><td>${o}</td>${cells}<td class="num"><b>${total.toLocaleString()}</b></td></tr>`;
+    }).join('');
+  }
+  renderMatrix('');
+  document.getElementById('organ-search').addEventListener('input', e => renderMatrix(e.target.value));
+}
+
+main().catch(err => {
+  document.getElementById('meta-line').textContent = 'Error loading atlas_data.json: ' + err.message;
+  console.error(err);
+});
+</script>
+
+</body>
+</html>
