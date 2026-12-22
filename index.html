@@ -145,6 +145,7 @@
       <li>TCGA is included in these report counts but is <b>not part of the pretraining corpus</b> &mdash; held out as an independent benchmark per project decision (GenBio-PathFM precedent). REG2025 overlaps ~96.6% with REG2026 by patient and has no independently downloaded WSIs.</li>
       <li>Counts are at the <b>report</b> level, not WSI level &mdash; a single report can correspond to 1 to several dozen WSIs depending on dataset (see the separate WSI-Report Corpus structure diagram).</li>
       <li>Overall anatomical-site "Unmapped" rate: <span id="unmapped-rate">-</span> of reports &mdash; tracked explicitly rather than silently dropped.</li>
+      <li><b>Anatomical site provenance</b> (how each report's site was determined), most to least reliable: <span id="site-source-rate">-</span>. Free-text keyword-tagging does not distinguish a report's primary disease site from other specimens/sites merely mentioned in passing (e.g. nodal staging language in an unrelated primary tumor's resection report) &mdash; this was caught and partially corrected by cross-checking CHTN's lab-curated <code>unprocessed.csv</code> (slide-level ground truth), which found the original keyword approach overcounted "Lymph node" by roughly 10&times;. The same class of error likely remains, at an unmeasured rate, for any dataset/site relying on keyword-tagging rather than structured or ground-truth fields.</li>
       <li>Institution information is at dataset-level granularity only (e.g. "CHTN biobank network (US, NCI)"), not individual contributing hospital/submitter site, consistent with what's documented for each source.</li>
       <li>This is a single static page generated from <code>vis/extract_organ_histology.py</code> over <code>results/cleaned/shard_*.jsonl</code> &mdash; rerun that script to regenerate <code>atlas_data.json</code> after any re-cleaning or new dataset addition.</li>
     </ul>
@@ -175,6 +176,15 @@ async function main() {
     `${totalReports.toLocaleString()} cleaned reports across ${datasets.length} data sources · generated client-side from atlas_data.json`;
   document.getElementById('unmapped-rate').textContent =
     `${(unmapped/totalReports*100).toFixed(1)}% (${unmapped.toLocaleString()}/${totalReports.toLocaleString()})`;
+
+  const ssc = data.site_source_counts || {};
+  const srcLabel = { csv_ground_truth: 'lab-curated CSV ground truth (CHTN)',
+                      structured_field: 'dataset structured field (REG2026/REG2025)',
+                      keyword_text: 'free-text keyword-tagging' };
+  document.getElementById('site-source-rate').textContent = Object.entries(ssc)
+    .sort((a,b)=>b[1]-a[1])
+    .map(([k,v]) => `${srcLabel[k]||k} ${(v/totalReports*100).toFixed(1)}% (${v.toLocaleString()})`)
+    .join(' · ');
 
   // KPI cards
   const kpis = [
